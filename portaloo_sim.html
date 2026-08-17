@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Portaloo Simulator</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#1a1a1a;color:#eee;padding:12px;max-width:480px;margin:0 auto}
+h1{font-size:1.4rem;margin-bottom:8px;color:#4ade80}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}
+.stat{background:#2a2a2a;padding:8px;border-radius:6px;font-size:.9rem}
+.stat b{color:#4ade80}
+button{background:#4ade80;color:#111;border:none;padding:10px;border-radius:6px;font-weight:600;width:100%;margin:4px 0;cursor:pointer}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.danger{background:#f87171}
+.section{background:#222;padding:10px;border-radius:8px;margin-bottom:10px}
+.section h2{font-size:1rem;margin-bottom:6px;color:#a3e635}
+.log{height:120px;overflow-y:auto;background:#111;padding:8px;font-size:.8rem;border-radius:4px;margin-top:8px}
+.log div{margin:2px 0;color:#aaa}
+.job{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #333;font-size:.85rem}
+.job:last-child{border:none}
+select,input{width:100%;padding:8px;margin:4px 0;border-radius:4px;border:1px solid #444;background:#333;color:#eee}
+</style>
+</head>
+<body>
+<h1>🚽 Portaloo Simulator</h1>
+<div class="stats">
+  <div class="stat">💰 $<span id="money">5000</span></div>
+  <div class="stat">🚽 Units: <span id="units">0</span></div>
+  <div class="stat">👷 Staff: <span id="staff">0</span></div>
+  <div class="stat">⭐ Rep: <span id="rep">50</span></div>
+  <div class="stat">🔧 Wear: <span id="wear">0</span>%</div>
+  <div class="stat">🧪 Enzymes: <span id="chems">0</span></div>
+</div>
+
+<div class="section">
+  <h2>Buy / Hire</h2>
+  <button onclick="buyUnit()">Buy Portaloo ($1200)</button>
+  <button onclick="hireStaff()">Hire Cleaner ($800 + $200/wk)</button>
+  <button onclick="buyChemicals()">Buy Enzyme Agents ($140 / 5 doses)</button>
+</div>
+
+<div class="section">
+  <h2>Available Jobs</h2>
+  <div id="jobs"></div>
+</div>
+
+<div class="section">
+  <h2>Active Contracts</h2>
+  <div id="active"></div>
+</div>
+
+<div class="section">
+  <h2>Actions</h2>
+  <button onclick="cleanAll()">Clean All Dirty Units</button>
+  <button onclick="cleanGraffiti()">Clean Graffiti ($80/unit)</button>
+  <button onclick="doMaintenance()">Maintain Units ($60/unit)</button>
+  <button onclick="repairBroken()">Repair Broken ($150/unit)</button>
+  <button onclick="nextWeek()">Advance Week</button>
+</div>
+
+<div class="log" id="log"></div>
+
+<script>
+let money = 5000, units = 0, staff = 0, rep = 50, week = 1;
+let dirty = 0, clean = 0, broken = 0, graffiti = 0, wear = 0;
+let chemicals = 0;
+let active = [];
+let jobs = [];
+
+const clients = [
+  {name:"Festival Site", type:"festival", pay:800, units:4, weeks:2, dirtyChance:0.7},
+  {name:"Local Market", type:"market", pay:350, units:2, weeks:1, dirtyChance:0.5},
+  {name:"Builder Site", type:"builder", pay:450, units:3, weeks:3, dirtyChance:0.6},
+  {name:"Tradie Yard", type:"tradie", pay:300, units:1, weeks:2, dirtyChance:0.4},
+  {name:"Music Fest", type:"festival", pay:1200, units:6, weeks:1, dirtyChance:0.9},
+  {name:"Food Fair", type:"market", pay:400, units:2, weeks:1, dirtyChance:0.55},
+  {name:"Construction HQ", type:"builder", pay:600, units:4, weeks:4, dirtyChance:0.65}
+];
+
+function log(msg){
+  const el = document.getElementById("log");
+  el.innerHTML = `<div>W${week}: ${msg}</div>` + el.innerHTML;
+}
+
+function update(){
+  document.getElementById("money").textContent = money;
+  document.getElementById("units").textContent = units + ` (${clean}c/${dirty}d/${broken}b/${graffiti}g)`;
+  document.getElementById("staff").textContent = staff;
+  document.getElementById("rep").textContent = rep;
+  document.getElementById("wear").textContent = wear;
+  document.getElementById("chems").textContent = chemicals;
+  renderJobs();
+  renderActive();
+}
+
+function buyUnit(){
+  if(money < 1200){log("Not enough money");return;}
+  money -= 1200;
+  units++;
+  clean++;
+  log("Bought 1 portaloo");
+  update();
+}
+
+function hireStaff(){
+  if(money < 800){log("Not enough money");return;}
+  money -= 800;
+  staff++;
+  log("Hired cleaner");
+  update();
+}
+
+function buyChemicals(){
+  if(money < 140){log("Not enough money");return;}
+  money -= 140;
+  chemicals += 5;
+  log("Bought 5 enzyme doses");
+  update();
+}
+
+function generateJobs(){
+  jobs = [];
+  const count = 2 + Math.floor(Math.random()*3);
+  for(let i=0;i<count;i++){
+    const c = clients[Math.floor(Math.random()*clients.length)];
+    jobs.push({...c, id:Date.now()+i});
+  }
+}
+
+function takeJob(id){
+  const job = jobs.find(j=>j.id===id);
+  if(!job) return;
+  if(clean < job.units){log("Not enough clean units");return;}
+  clean -= job.units;
+  active.push({...job, remaining:job.weeks});
+  jobs = jobs.filter(j=>j.id!==id);
+  log(`Took ${job.name} (${job.units} units, ${job.weeks}w)`);
+  update();
+}
+
+function cleanAll(){
+  if(dirty===0){log("Nothing dirty");return;}
+  if(staff===0){log("No staff to clean");return;}
+  let cleaned = Math.min(dirty, staff*2);
+  let usedEnzyme = false;
+  if(chemicals > 0){
+    const bonus = Math.min(chemicals * 2, dirty - cleaned + 3);
+    cleaned += bonus;
+    chemicals -= Math.min(chemicals, Math.ceil(bonus / 3) || 1);
+    cleaned = Math.min(dirty, cleaned);
+    wear = Math.max(0, wear - 2);
+    usedEnzyme = true;
+  }
+  dirty -= cleaned;
+  clean += cleaned;
+  log(`Staff cleaned ${cleaned} units` + (usedEnzyme ? " (enzyme)" : ""));
+  update();
+}
+
+function doMaintenance(){
+  if(units===0){log("No units");return;}
+  const cost = units * 60;
+  if(money < cost){log("Not enough money");return;}
+  money -= cost;
+  wear = Math.max(0, wear - 40);
+  log(`Maintained units (-$${cost}, wear ${wear}%)`);
+  update();
+}
+
+function repairBroken(){
+  if(broken===0){log("No broken units");return;}
+  const cost = broken * 150;
+  if(money < cost){log("Not enough money");return;}
+  money -= cost;
+  clean += broken;
+  log(`Repaired ${broken} units (-$${cost})`);
+  broken = 0;
+  update();
+}
+
+function cleanGraffiti(){
+  if(graffiti===0){log("No graffiti");return;}
+  const cost = graffiti * 80;
+  if(money < cost){log("Not enough money");return;}
+  money -= cost;
+  clean += graffiti;
+  log(`Cleaned graffiti from ${graffiti} units (-$${cost})`);
+  graffiti = 0;
+  update();
+}
+
+function nextWeek(){
+  week++;
+  // pay staff
+  const wages = staff * 200;
+  money -= wages;
+  if(wages>0) log(`Paid staff $${wages}`);
+
+  // progress contracts
+  active.forEach(a=>{
+    a.remaining--;
+    // chance to get dirty
+    if(Math.random() < a.dirtyChance){
+      const d = Math.min(a.units, Math.ceil(a.units*0.4));
+      dirty += d;
+      clean = Math.max(0, clean - d);
+    }
+    // graffiti chance (higher at festivals)
+    const grafChance = a.type === "festival" ? 0.35 : 0.12;
+    if(Math.random() < grafChance){
+      const g = Math.min(a.units, 1 + Math.floor(Math.random()*2));
+      graffiti += g;
+      clean = Math.max(0, clean - g);
+      rep = Math.max(0, rep - 2);
+      log(`Graffiti on ${g} units at ${a.name}`);
+    }
+    if(a.remaining<=0){
+      money += a.pay * a.units;
+      rep = Math.min(100, rep + 3);
+      log(`Completed ${a.name} +$${a.pay*a.units}`);
+    }
+  });
+  active = active.filter(a=>a.remaining>0);
+
+  // random new jobs
+  if(Math.random()>0.3) generateJobs();
+
+  // wear & basic upkeep
+  if(units > 0){
+    money -= units * 15;
+    log(`Upkeep $${units*15}`);
+    wear = Math.min(100, wear + 8 + Math.floor(dirty * 1.5) + Math.floor(active.length * 2));
+    
+    if(wear >= 80 && Math.random() < 0.4){
+      const fail = Math.min(clean, 1 + Math.floor(Math.random()*2));
+      clean -= fail;
+      broken += fail;
+      rep = Math.max(0, rep - 5);
+      log(`Breakdown! ${fail} units broken (high wear)`);
+    }
+  }
+
+  if(money < 0){
+    log("BANKRUPT. Game over.");
+    document.querySelectorAll("button").forEach(b=>b.disabled=true);
+  }
+  update();
+}
+
+function renderJobs(){
+  const el = document.getElementById("jobs");
+  if(jobs.length===0){el.innerHTML="<div style='color:#666'>No jobs right now</div>";return;}
+  el.innerHTML = jobs.map(j=>`
+    <div class="job">
+      <div><b>${j.name}</b><br>${j.units}u • ${j.weeks}w • $${j.pay}/u</div>
+      <button style="width:auto;padding:6px 10px" onclick="takeJob(${j.id})">Take</button>
+    </div>
+  `).join("");
+}
+
+function renderActive(){
+  const el = document.getElementById("active");
+  if(active.length===0){el.innerHTML="<div style='color:#666'>None</div>";return;}
+  el.innerHTML = active.map(a=>`
+    <div class="job">
+      <div><b>${a.name}</b><br>${a.units}u • ${a.remaining}w left</div>
+    </div>
+  `).join("");
+}
+
+generateJobs();
+update();
+log("Business started. Buy units & hire staff.");
+</script>
+</body>
+</html>

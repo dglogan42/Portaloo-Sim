@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.LooYard" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:statusBarColor">#152238</item>
+        <item name="android:navigationBarColor">#152238</item>
+        <item name="android:windowBackground">#16130f</item>
+    </style>
+
+    <style name="Theme.LooYard.Fullscreen" parent="Theme.LooYard">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>
